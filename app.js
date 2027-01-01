@@ -107,6 +107,55 @@ async function removeEntry(){if(!editId||busy||!confirm("ต้องการ�
 }
 function safeCsv(s){let v=String(s??"");if(/^[\s]*[=+\-@\t\r]/.test(v))v="'"+v;return '"'+v.replaceAll('"','""')+'"'}
 function exportCSV(){const header=["วันที่","ประเภท","หมวดหมู่","ชื่อรายการ","จำนวนเงิน (บาท)","หมายเหตุ"];const data=filtered();const lines=[header.map(safeCsv).join(","),...data.map(r=>[r.entry_date,r.type==="income"?"รายรับ":"รายจ่าย",r.category,r.description,(r.amount_cents/100).toFixed(2),r.note].map(safeCsv).join(","))];const blob=new Blob(["\ufeff"+lines.join("\r\n")],{type:"text/csv;charset=utf-8"});const url=URL.createObjectURL(blob);let a=document.createElement("a");a.href=url;a.download="money-tracker-"+month+".csv";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}
+// Plain-text report: same filtered records as the transaction history, no download.
+function reportAmount(cents) {
+  const decimals = Number(cents) % 100 === 0 ? 0 : 2;
+  return new Intl.NumberFormat("th-TH",{minimumFractionDigits:decimals,maximumFractionDigits:decimals}).format(Number(cents)/100)+" บาท";
+}
+function reportDate(date) {
+  const [year,month,day] = date.split("-");
+  return day+"/"+month+"/"+(Number(year)+543);
+}
+function reportLine(value) {
+  return String(value??"").replace(/[\r\n\t]+/g," ").trim();
+}
+function buildTextReport(data,period,typeFilter="all",query="") {
+  const selected = [...data].sort((a,b)=>a.entry_date.localeCompare(b.entry_date)||String(a.created_at||"").localeCompare(String(b.created_at||""))||String(a.id||"").localeCompare(String(b.id||"")));
+  const stats = sums(selected);
+  const lines = ["สรุปรายรับ–รายจ่าย ประจำเดือน"+humanMonth(period)];
+  if(typeFilter!=="all") lines.push("ประเภท: "+(typeFilter==="income"?"รายรับ":"รายจ่าย"));
+  if(query.trim()) lines.push("คำค้นหา: "+reportLine(query));
+  let previous = null;
+  for(const row of selected) {
+    if(row.entry_date!==previous){lines.push("","📅 "+reportDate(row.entry_date));previous=row.entry_date}
+    lines.push((row.type==="income"?"+ ":"- ")+reportLine(row.description)+"  "+reportAmount(row.amount_cents));
+    if(reportLine(row.note))lines.push("  หมายเหตุ: "+reportLine(row.note));
+  }
+  if(!selected.length)lines.push("","ไม่มีรายการในช่วงที่เลือก");
+  lines.push("","-----------------------","รายรับรวม  "+reportAmount(stats.income),"รายจ่ายรวม  "+reportAmount(stats.expense),"เงินคงเหลือ  "+reportAmount(stats.balance),"-----------------------","จำนวนทั้งหมด "+selected.length+" รายการ");
+  return lines.join("\n");
+}
+function showTextReport() {
+  const area=$("textReportArea");
+  area.value=buildTextReport(filtered(),month,$("typeFilter").value,$("search").value);
+  $("textReportStatus").textContent="";
+  $("textReportDialog").showModal();
+  area.scrollTop=0;
+}
+async function copyTextReport() {
+  const area=$("textReportArea"), status=$("textReportStatus");
+  try {
+    if(!navigator.clipboard?.writeText)throw Error("Clipboard unavailable");
+    await navigator.clipboard.writeText(area.value);
+    status.textContent="คัดลอกข้อความแล้ว";
+  } catch {
+    area.focus();
+    area.select();
+    area.setSelectionRange(0,area.value.length);
+    status.textContent="เลือกข้อความแล้ว กดคัดลอกบนมือถือ หรือ Ctrl+C บนคอมพิวเตอร์";
+  }
+}
+
 function validConfig(url,key){let u;try{u=new URL(url)}catch{return false}if(u.protocol!=="https:"||!u.hostname.endsWith(".supabase.co")||u.pathname!=="/"||u.username||u.password||u.search||u.hash)return false;
  if(key.startsWith("sb_publishable_"))return true;if(key.startsWith("sb_secret_"))return false;
  try{let payload=key.split(".")[1];let claims=JSON.parse(atob(payload.replace(/-/g,"+").replace(/_/g,"/")));return claims.role==="anon"}catch{return false}
@@ -132,6 +181,9 @@ $("localMode").onclick=()=>{mode="local";put(modeKey,mode);loadNumber++;rows=rea
 document.querySelectorAll("[data-view]").forEach(b=>b.onclick=()=>{clearTell();showView(b.dataset.view)});document.querySelector(".brand").onclick=e=>{e.preventDefault();showView("overview")};
 document.querySelectorAll(".prev-month").forEach(b=>b.onclick=()=>setMonth(monthShift(month,-1)));document.querySelectorAll(".next-month").forEach(b=>b.onclick=()=>setMonth(monthShift(month,1)));for(const id of ["month","listMonth","reportMonth"])$(id).onchange=e=>setMonth(e.target.value);
 $("search").oninput=renderTransactions;$("typeFilter").onchange=renderTransactions;$("export").onclick=exportCSV;
+$("showTextReport").onclick=showTextReport;
+$("closeTextReport").onclick=()=>$("textReportDialog").close();
+$("copyTextReport").onclick=copyTextReport;
 $("addTop").onclick=$("mobileAdd").onclick=()=>openEntry();$("closeDialog").onclick=()=>$("entryDialog").close();$("entryForm").onsubmit=saveEntry;$("deleteEntry").onclick=removeEntry;document.querySelectorAll("[data-type]").forEach(b=>b.onclick=()=>chooseType(b.dataset.type));
 $("refresh").onclick=()=>loadCloud(true);document.addEventListener("visibilitychange",()=>{if(!document.hidden&&user&&mode==="cloud"&&!busy)loadCloud(false)});window.addEventListener("online",()=>{if(user&&mode==="cloud"&&!busy)loadCloud(false)});
 $("projectUrl").value=config.url||"";$("publicKey").value=config.key||"";
