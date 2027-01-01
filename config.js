@@ -1,3 +1,6 @@
-// Optional: replace with your own Supabase URL and public publishable/anon key.
-// Do NOT put a secret/service_role key here. This file is public on GitHub Pages.
-window.MONEY_TRACKER_CONFIG = { url: "", key: "" };
+// Public Supabase client configuration. RLS protects account records.
+// Never add a secret/service_role key to this public file.
+window.MONEY_TRACKER_CONFIG = {
+  url: "https://rqiawoqeblxlpsajdsgc.supabase.co",
+  key: "sb_publishable_lMSrLwsAPxHTk-DXhUf6OQ_Av297uDo"
+};
